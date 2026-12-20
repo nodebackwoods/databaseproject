@@ -98,7 +98,9 @@ jobs:
       - name: Прогнать 12 проверок уровня СУБД
         run: |
           set -e
-          $SQLCMD -f 65001 -d EquipmentRental -i db/04_checks.sql -W -s "|" | tee checks.txt
+          # -b: при любой ошибке SQL шаг падает. GitHub Actions и так включает
+          # pipefail, но -b ловит именно ошибки на стороне SQL Server.
+          $SQLCMD -f 65001 -b -d EquipmentRental -i db/04_checks.sql -W -s "|" | tee checks.txt
 
           # Каждая строка проверки — это ровно 5 колонок с PASS в последней.
           # Ищем только строки вида "N|...|PASS"/"N|...|FAIL", чтобы не путать
