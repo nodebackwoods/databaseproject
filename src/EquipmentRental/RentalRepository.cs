@@ -289,27 +289,34 @@ public sealed class RentalRepository
         Exec("UPDATE dbo.Equipment SET Status = N'Retired'     WHERE InventoryNumber = N'CAM-009';");
         Exec("UPDATE dbo.Equipment SET Status = N'Maintenance' WHERE InventoryNumber = N'LEN-002';");
 
+        /* Демонстрационные выдачи вставляются с явными Id (1..4), как в
+           db\99_reset.sql. Иначе каждая самопроверка сдвигала бы счётчик
+           вперёд, и обещанные в документации номера переставали бы совпадать. */
+        Exec("SET IDENTITY_INSERT dbo.Rentals ON;");
+
         Exec("""
-             INSERT INTO dbo.Rentals (EquipmentId, RecipientId, IssuedAt, DueAt, DailyRateAtIssue, IssuedBy, Comment)
-             VALUES (2, 2, DATEADD(DAY, -2, SYSDATETIME()), DATEADD(DAY, 5, SYSDATETIME()), 1400.00, N'Иванов П.С.', N'Съёмка курсовой работы');
+             INSERT INTO dbo.Rentals (Id, EquipmentId, RecipientId, IssuedAt, DueAt, DailyRateAtIssue, IssuedBy, Comment)
+             VALUES (1, 2, 2, DATEADD(DAY, -2, SYSDATETIME()), DATEADD(DAY, 5, SYSDATETIME()), 1400.00, N'Иванов П.С.', N'Съёмка курсовой работы');
              """);
 
         Exec("""
-             INSERT INTO dbo.Rentals (EquipmentId, RecipientId, IssuedAt, DueAt, DailyRateAtIssue, IssuedBy, Comment)
-             VALUES (7, 1, DATEADD(DAY, -10, SYSDATETIME()), DATEADD(DAY, -3, SYSDATETIME()), 450.00, N'Иванов П.С.', N'Запись интервью');
+             INSERT INTO dbo.Rentals (Id, EquipmentId, RecipientId, IssuedAt, DueAt, DailyRateAtIssue, IssuedBy, Comment)
+             VALUES (2, 7, 1, DATEADD(DAY, -10, SYSDATETIME()), DATEADD(DAY, -3, SYSDATETIME()), 450.00, N'Иванов П.С.', N'Запись интервью');
              """);
 
         Exec("""
-             INSERT INTO dbo.Rentals (EquipmentId, RecipientId, IssuedAt, DueAt, ReturnedAt, DailyRateAtIssue, IssuedBy, ReturnedTo, Comment)
-             VALUES (11, 3, DATEADD(DAY, -14, SYSDATETIME()), DATEADD(DAY, -7, SYSDATETIME()),
+             INSERT INTO dbo.Rentals (Id, EquipmentId, RecipientId, IssuedAt, DueAt, ReturnedAt, DailyRateAtIssue, IssuedBy, ReturnedTo, Comment)
+             VALUES (3, 11, 3, DATEADD(DAY, -14, SYSDATETIME()), DATEADD(DAY, -7, SYSDATETIME()),
                      DATEADD(DAY, -7, SYSDATETIME()), 300.00, N'Иванов П.С.', N'Смирнова О.И.', N'Возврат в срок');
              """);
 
         Exec("""
-             INSERT INTO dbo.Rentals (EquipmentId, RecipientId, IssuedAt, DueAt, ReturnedAt, DailyRateAtIssue, IssuedBy, ReturnedTo, Comment)
-             VALUES (10, 4, DATEADD(DAY, -12, SYSDATETIME()), DATEADD(DAY, -8, SYSDATETIME()),
+             INSERT INTO dbo.Rentals (Id, EquipmentId, RecipientId, IssuedAt, DueAt, ReturnedAt, DailyRateAtIssue, IssuedBy, ReturnedTo, Comment)
+             VALUES (4, 10, 4, DATEADD(DAY, -12, SYSDATETIME()), DATEADD(DAY, -8, SYSDATETIME()),
                      DATEADD(DAY, -6, SYSDATETIME()), 500.00, N'Кузнецов А.П.', N'Смирнова О.И.', N'Студия задержала возврат');
              """);
+
+        Exec("SET IDENTITY_INSERT dbo.Rentals OFF;");
 
         Exec("""
              INSERT INTO dbo.AuditLog (Action, EntityType, EntityId, Details, PerformedBy)
@@ -317,5 +324,13 @@ public sealed class RentalRepository
              """);
 
         tx.Commit();
+
+        /* Счётчик возвращается на 4: следующая настоящая выдача снова получает
+           Id = 5. RESEED не откатывается транзакцией, поэтому он выполняется
+           отдельно и уже после фиксации. */
+        using (var reseed = new SqlCommand("DBCC CHECKIDENT (N'dbo.Rentals', RESEED, 4) WITH NO_INFOMSGS;", conn))
+        {
+            reseed.ExecuteNonQuery();
+        }
     }
 }
