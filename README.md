@@ -88,6 +88,8 @@ EquipmentRental/
 ├─ tools/
 │  └─ gen_samples.ps1           скрипт, которым сняты образцы в docs/samples
 │
+├─ .github/workflows/ci.yml     сборка и прогон проверок на GitHub Actions
+│
 ├─ README.md                    этот файл
 ├─ run.bat                      сборка и запуск приложения
 ├─ LICENSE                      лицензия MIT
@@ -151,19 +153,27 @@ setup_db.bat
 ### Ручной запуск по шагам
 
 ```bat
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -b -i db\00_create_database.sql
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -b -d EquipmentRental -i db\01_schema.sql
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -b -d EquipmentRental -i db\02_stored_procedures.sql
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -b -d EquipmentRental -i db\03_seed.sql
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I     -d EquipmentRental -i db\04_checks.sql
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -b -d EquipmentRental -i db\99_reset.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -b -i db\00_create_database.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -b -d EquipmentRental -i db\01_schema.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -b -d EquipmentRental -i db\02_stored_procedures.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -b -d EquipmentRental -i db\03_seed.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -W -s "|" -d EquipmentRental -i db\04_checks.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -b -d EquipmentRental -i db\99_reset.sql
 ```
 
 Последняя команда возвращает базу к демонстрационному состоянию после проверок
 (они оставляют лишние выдачи) — так же, как это делает `setup_db.bat`.
 
-> Флаг `-I` обязателен: он включает `QUOTED_IDENTIFIER ON`, без него SQL Server откажется
-> создавать фильтрованные индексы.
+Два обязательных флага:
+
+* `-I` включает `QUOTED_IDENTIFIER ON`. Без него SQL Server откажется создавать
+  фильтрованные индексы, и схема не развернётся.
+* `-f 65001` задаёт кодировку UTF-8 для файла скрипта. Без него `sqlcmd` читает
+  русские литералы в кодировке консоли, и **проверка №12 даёт ложный FAIL**:
+  в журнале текст записан правильно, а образец для сравнения приходит искажённым.
+  На глаз это выглядит как «проверка сломалась», хотя виноват только клиент.
+
+`setup_db.bat` ставит оба флага сам, поэтому через него такой проблемы не бывает.
 
 ---
 
@@ -277,7 +287,7 @@ dotnet run
 Чтобы вернуть базу к этому состоянию:
 
 ```bat
-sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -d EquipmentRental -i db\99_reset.sql
+sqlcmd -S .\SQLEXPRESS -U sa -P *** -C -I -f 65001 -d EquipmentRental -i db\99_reset.sql
 ```
 
 ---
@@ -382,12 +392,12 @@ Id оборудования: 4
 
 ---
 
-## 14. Репозиторий
+## 14. Репозиторий и CI
 
-Проект лежит в git-репозитории, ветка `main`, один коммит с 39 файлами.
-Служебные каталоги сборки (`bin/`, `obj/`, `.vs/`) исключены через `.gitignore`,
-переводы строк нормализованы через `.gitattributes`: `.bat` остаются с CRLF,
-иначе `cmd.exe` их не выполнит, а `.md`, `.cs`, `.sql` хранятся с LF.
+Проект лежит в git-репозитории, ветка `main`. Служебные каталоги сборки
+(`bin/`, `obj/`, `.vs/`) исключены через `.gitignore`, переводы строк
+нормализованы через `.gitattributes`: `.bat` остаются с CRLF, иначе `cmd.exe`
+их не выполнит, а `.md`, `.cs`, `.sql` хранятся с LF.
 
 Проверено клонированием: `git clone` даёт полностью рабочую копию — проект
 собирается без предупреждений, `setup_db.bat` разворачивает базу и возвращает
@@ -395,6 +405,23 @@ Id оборудования: 4
 
 Чтобы поднять копию у себя, достаточно выполнить `git clone`, затем шаги из
 раздела 4.
+
+### Непрерывная интеграция
+
+`.github/workflows/ci.yml` запускается на каждый push и pull request. Две задачи:
+
+| Задача | Что делает |
+|---|---|
+| `build` | собирает решение с флагом `-warnaserror` — любое предупреждение валит сборку |
+| `database` | поднимает **настоящий** SQL Server 2022 в контейнере, разворачивает базу, прогоняет 12 проверок уровня СУБД и `--selftest` приложения |
+
+Вторая задача важна тем, что проверяет не «компилируется ли», а «работает ли»:
+сломанный фильтрованный индекс, неверный порядок скриптов или ошибка в хранимой
+процедуре проявятся сразу. Дополнительно сверяется, что итоговое состояние базы
+равно демонстрационному: `4,2,1,8` — выдачи, активные, просрочки, свободные.
+
+Этот же прогон ловит регрессию с кодировкой: `sqlcmd` вызывается с `-f 65001`,
+иначе проверка №12 даёт ложный FAIL (подробности в разделе 4).
 
 ---
 

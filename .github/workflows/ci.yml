@@ -1,0 +1,170 @@
+# Непрерывная интеграция: сборка и настоящий прогон приёмочных проверок.
+#
+# Задачи:
+#   1. build    — проект собирается без ошибок и предупреждений;
+#   2. database — база разворачивается на реальном SQL Server 2022 в контейнере,
+#                 прогоняются 12 проверок уровня СУБД и самопроверка приложения.
+#
+# Такой прогон ловит регрессии, которые не видны при обычной сборке:
+# сломанный индекс, неверный порядок скриптов, ошибку в хранимой процедуре.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+
+  build:
+    name: Сборка (.NET 8)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v4
+
+      - name: Установить .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Восстановить пакеты
+        run: dotnet restore EquipmentRental.sln
+
+      - name: Собрать без предупреждений
+        # -warnaserror превращает любое предупреждение в ошибку сборки:
+        # это надёжнее, чем искать локализованный текст в выводе.
+        run: dotnet build EquipmentRental.sln --no-restore --configuration Release -warnaserror
+
+  database:
+    name: База данных и 12 проверок
+    runs-on: ubuntu-22.04
+
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'Passw0rd!'
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+
+    env:
+      SQL_PASSWORD: 'Passw0rd!'
+      SQLCMD: sqlcmd -S localhost,1433 -U sa -P Passw0rd! -C -I
+
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v4
+
+      - name: Установить sqlcmd
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc \
+            | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc > /dev/null
+          curl -sSL https://packages.microsoft.com/config/ubuntu/22.04/prod.list \
+            | sudo tee /etc/apt/sources.list.d/mssql-release.list > /dev/null
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y --no-install-recommends \
+            mssql-tools18 unixodbc-dev
+          echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
+
+      - name: Дождаться запуска SQL Server
+        run: |
+          for attempt in $(seq 1 60); do
+            if $SQLCMD -Q "SELECT 1" > /dev/null 2>&1; then
+              echo "SQL Server готов (попытка $attempt)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::SQL Server не поднялся за 120 секунд"
+          exit 1
+
+      - name: Развернуть базу
+        run: |
+          set -e
+          # -f 65001 обязателен: без него кириллица в литералах читается
+          # в кодировке консоли, и проверка №12 даёт ложный FAIL.
+          $SQLCMD -f 65001 -b -i db/00_create_database.sql
+          $SQLCMD -f 65001 -b -d EquipmentRental -i db/01_schema.sql
+          $SQLCMD -f 65001 -b -d EquipmentRental -i db/02_stored_procedures.sql
+          $SQLCMD -f 65001 -b -d EquipmentRental -i db/03_seed.sql
+
+      - name: Прогнать 12 проверок уровня СУБД
+        run: |
+          set -e
+          $SQLCMD -f 65001 -d EquipmentRental -i db/04_checks.sql -W -s "|" | tee checks.txt
+
+          # Каждая строка проверки — это ровно 5 колонок с PASS в последней.
+          # Ищем только строки вида "N|...|PASS"/"N|...|FAIL", чтобы не путать
+          # с шапкой таблицы, где тоже встречается слово FAIL.
+          if grep -qE '^[0-9]+\|.*\|FAIL$' checks.txt; then
+            echo "::error::Есть проверки со статусом FAIL"
+            grep -E '^[0-9]+\|.*\|FAIL$' checks.txt
+            exit 1
+          fi
+
+          passed=$(grep -cE '^[0-9]+\|.*\|PASS$' checks.txt)
+          echo "Пройдено проверок: $passed"
+          if [ "$passed" -ne 12 ]; then
+            echo "::error::Ожидалось 12 PASS, получено $passed"
+            exit 1
+          fi
+
+          # Итоговая строка сводки: 12|12|0|...
+          if ! grep -qE '^12\|12\|0\|' checks.txt; then
+            echo "::error::Итоговая строка не 12|12|0"
+            tail -5 checks.txt
+            exit 1
+          fi
+          echo "Все 12 проверок пройдены."
+
+      - name: Вернуть демонстрационное состояние
+        run: $SQLCMD -f 65001 -b -d EquipmentRental -i db/99_reset.sql
+
+      - name: Установить .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Собрать приложение
+        run: dotnet build EquipmentRental.sln --configuration Release
+
+      - name: Самопроверка приложения против той же базы
+        env:
+          EQUIPMENTRENTAL_SqlServer__Server: 'localhost,1433'
+          EQUIPMENTRENTAL_SqlServer__Password: 'Passw0rd!'
+        run: |
+          dotnet run --project src/EquipmentRental --configuration Release -- --selftest | tee selftest.txt
+          if grep -q 'FAIL: [1-9]' selftest.txt; then
+            echo "::error::Самопроверка приложения содержит ошибки"
+            exit 1
+          fi
+          if ! grep -q 'PASS: 12, FAIL: 0' selftest.txt; then
+            echo "::error::Ожидалось 12 PASS / 0 FAIL"
+            exit 1
+          fi
+
+      - name: Проверить демонстрационное состояние
+        run: |
+          set -e
+          $SQLCMD -d EquipmentRental -h -1 -W -Q "
+            SET NOCOUNT ON;
+            SELECT CONCAT(
+              (SELECT COUNT(*) FROM dbo.Rentals), ',',
+              (SELECT COUNT(*) FROM dbo.Rentals WHERE ReturnedAt IS NULL), ',',
+              (SELECT COUNT(*) FROM dbo.vw_OverdueRentals), ',',
+              (SELECT COUNT(*) FROM dbo.Equipment WHERE Status = 'Available'));" \
+            | tee state.txt
+
+          if ! grep -qx '4,2,1,8' state.txt; then
+            echo "::error::Состояние базы не совпадает с демонстрационным (ожидалось 4,2,1,8)"
+            cat state.txt
+            exit 1
+          fi
+          echo "Демонстрационное состояние на месте: 4 выдачи, 2 активные, 1 просрочка, 8 свободных."
