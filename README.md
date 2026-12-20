@@ -1,5 +1,11 @@
 # Прокат оборудования — пункт выдачи (вариант 02)
 
+![C#](https://img.shields.io/badge/C%23-.NET%208-239120)
+![SQL Server](https://img.shields.io/badge/SQL%20Server-2022%20Express-CC2927)
+![ADO.NET](https://img.shields.io/badge/ADO.NET-no%20ORM-blue)
+![Checks](https://img.shields.io/badge/checks-12%2F12%20PASS-success)
+![License](https://img.shields.io/badge/license-MIT-green)
+
 Учебный проект по практике: консольное приложение на **C# (.NET 8)** + **Microsoft SQL Server 2022 Express**,
 взаимодействие через **ADO.NET** (`Microsoft.Data.SqlClient`), без ORM.
 
