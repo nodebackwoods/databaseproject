@@ -7,9 +7,10 @@ namespace EquipmentRental;
 ///
 /// Источники (в порядке возрастания приоритета):
 ///   1. appsettings.json — вложенные разделы SqlServer / Rules;
-///   2. переменные окружения с префиксом EQUIPMENTRENTAL_
+///   2. appsettings.local.json — локальные переопределения, вне репозитория;
+///   3. переменные окружения с префиксом EQUIPMENTRENTAL_
 ///      (например, EQUIPMENTRENTAL_SqlServer__Password);
-///   3. аргументы командной строки — допускаются как вложенные,
+///   4. аргументы командной строки — допускаются как вложенные,
 ///      так и плоские имена: --SqlServer:Server=... или --Server=...
 ///
 /// Для удобства поддерживаются оба варианта имён: "SqlServer:Server"
@@ -41,6 +42,9 @@ public sealed class AppSettings
         var config = new ConfigurationBuilder()
             .SetBasePath(basePath)
             .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+            // Локальные переопределения — вне репозитория (.gitignore).
+            // Здесь держат реальный пароль сервера, чтобы он не попал в git.
+            .AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false)
             .AddEnvironmentVariables("EQUIPMENTRENTAL_")
             .AddCommandLine(args)
             .Build();
