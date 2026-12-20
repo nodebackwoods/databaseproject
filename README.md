@@ -1,5 +1,6 @@
 # Прокат оборудования — пункт выдачи (вариант 02)
 
+[![CI](https://github.com/nodebackwoods/databaseproject/actions/workflows/ci.yml/badge.svg)](https://github.com/nodebackwoods/databaseproject/actions/workflows/ci.yml)
 ![C#](https://img.shields.io/badge/C%23-.NET%208-239120)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2022%20Express-CC2927)
 ![ADO.NET](https://img.shields.io/badge/ADO.NET-no%20ORM-blue)
@@ -417,6 +418,17 @@ Id оборудования: 4
 ---
 
 ## 14. Репозиторий и CI
+
+**Репозиторий:** https://github.com/nodebackwoods/databaseproject
+
+Клонировать и запустить:
+
+```bat
+git clone https://github.com/nodebackwoods/databaseproject.git
+cd databaseproject
+db\setup_db.bat
+run.bat --selftest
+```
 
 Проект лежит в git-репозитории, ветка `main`. Служебные каталоги сборки
 (`bin/`, `obj/`, `.vs/`) исключены через `.gitignore`, как и
