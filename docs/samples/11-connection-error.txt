@@ -1,0 +1,8 @@
+  [X] Не удалось подключиться к базе данных.
+  Сервер: Data Source=.\SQLEXPRESS;Initial Catalog=EquipmentRental;User ID=sa;Password=;Connect Timeout=15;Encrypt=False;Trust Server Certificate=True
+  Причина: Подключение к серверу успешно установлено, но затем произошла ошибка при входе. (provider: Поставщик общей памяти, error: 0 - С обоих концов канала отсутствуют процессы.)
+
+Что проверить:
+  1) служба SQL Server запущена:  Get-Service 'MSSQL$SQLEXPRESS'
+  2) логин и пароль в appsettings.json (раздел SqlServer)
+  3) база развёрнута:            db\setup_db.bat

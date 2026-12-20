@@ -1,0 +1,21 @@
+# Нормализация переводов строк в репозитории
+* text=auto
+
+# Windows-скрипты должны остаться с CRLF, иначе cmd.exe их не выполнит
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Исходники и документы — LF в репозитории, как принято в git
+*.cs   text eol=lf
+*.sql  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.sln  text eol=crlf
+*.csproj text eol=lf
+
+# Бинарные файлы не трогаем
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.dll  binary
+*.exe  binary

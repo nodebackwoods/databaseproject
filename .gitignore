@@ -1,0 +1,13 @@
+# Служебные файлы сборки .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.userprefs
+
+# Временные файлы
+dbg.txt
+*.tmp
+*.log
+*.out
