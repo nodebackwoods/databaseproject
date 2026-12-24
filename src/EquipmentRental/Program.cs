@@ -47,6 +47,9 @@ public static class Program
             Console.WriteLine("  1) служба SQL Server запущена:  Get-Service 'MSSQL$SQLEXPRESS'");
             Console.WriteLine("  2) логин и пароль в appsettings.json (раздел SqlServer)");
             Console.WriteLine("  3) база развёрнута:            db\\setup_db.bat");
+            Console.WriteLine("  4) диагностика окружения:      db\\check_env.bat");
+            Console.WriteLine("  5) вход по учётке Windows: создайте src\\EquipmentRental\\appsettings.local.json");
+            Console.WriteLine("     с содержимым {\"SqlServer\":{\"User\":\"\",\"Password\":\"\"}}");
             return 2;
         }
 

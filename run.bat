@@ -24,13 +24,28 @@ IF ERRORLEVEL 1 GOTO :fail
 
 ECHO.
 "%DOTNET%" run --no-build -- %*
+SET "RC=%ERRORLEVEL%"
 
 POPD
+IF "%RC%"=="0" GOTO :ok
+ECHO.
+ECHO Application exit code: %RC%.
+ECHO Run "db\check_env.bat" to check the environment.
+ECHO Waiting 8 seconds so the message can be read...
+ping -n 9 127.0.0.1 >NUL
+ENDLOCAL
+EXIT /B %RC%
+
+:ok
 ENDLOCAL
 EXIT /B 0
 
 :fail
-ECHO ERROR: build failed. Check that .NET SDK 8.0 is installed.
+ECHO.
+ECHO ERROR: build failed. Check that .NET SDK 8.0 is installed:
+ECHO   https://dotnet.microsoft.com/download/dotnet/8.0
 POPD
+ECHO Waiting 8 seconds so the message can be read...
+ping -n 9 127.0.0.1 >NUL
 ENDLOCAL
 EXIT /B 1
